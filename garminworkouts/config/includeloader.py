@@ -150,7 +150,11 @@ def camel_to_snake(name):
     return re.sub('([a-z0-9])([A-Z])', r'\1_\2', re.sub('(.)([A-Z][a-z]+)', r'\1_\2', name)).lower()
 
 
-class IncludeLoader(yaml.SafeLoader):
+# libyaml's C loader is considerably faster; fall back to the pure-Python one when PyYAML lacks it.
+_BaseLoader = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
+
+
+class IncludeLoader(_BaseLoader):  # type: ignore[misc, valid-type]
 
     def __init__(self, stream) -> None:
         self._root = os.path.split(stream.name)[0]  # type: ignore

@@ -6,6 +6,7 @@ from typing import Any
 
 import account
 from garminworkouts.config import configreader
+from garminworkouts.models.date import get_stem_date
 from garminworkouts.models.event import Event
 from garminworkouts.models.note import Note
 from garminworkouts.models.workout import Workout
@@ -13,8 +14,8 @@ from garminworkouts.models.workout import Workout
 logger = logging.getLogger(__name__)
 
 
-def settings(args, defaultPlanning=None) -> tuple[list[Workout], list[Note], list[Event], str]:
-    workout_files, race, plan = planning_workout_files(args, defaultPlanning)
+def settings(args, defaultPlanning=None, window: tuple[date, date] | None = None) -> tuple[list[Workout], list[Note], list[Event], str]:
+    workout_files, race, plan = planning_workout_files(args, defaultPlanning, window)
 
     try:
         target: dict[Any, Any] = configreader.read_config(r'target.yaml')
@@ -54,7 +55,7 @@ def settings(args, defaultPlanning=None) -> tuple[list[Workout], list[Note], lis
         return [], [], [], ''
 
 
-def planning_workout_files(args, defaultPlanning: dict | None = None):
+def planning_workout_files(args, defaultPlanning: dict | None = None, window: tuple[date, date] | None = None):
     try:
         planning: Any = defaultPlanning or configreader.read_config(os.path.join('.', 'events', 'planning',
                                                                                  'planning.yaml'))
@@ -85,4 +86,13 @@ def planning_workout_files(args, defaultPlanning: dict | None = None):
         plan = ''
         race = date.today()
 
+    if window is not None:
+        workout_files = [f for f in workout_files if _in_window(f, race, window)]
+
     return workout_files, race, plan
+
+
+def _in_window(workout_file: str, race: date, window: tuple[date, date]) -> bool:
+    """Whether a plan file may act within ``window``; files without a conventional name are always kept."""
+    item_date = get_stem_date(os.path.basename(workout_file).split('.')[0], race)
+    return item_date is None or window[0] <= item_date <= window[1]

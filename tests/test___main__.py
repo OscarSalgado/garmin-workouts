@@ -57,12 +57,15 @@ def test_event_import(mock_garmin_client, authed_gclient: GarminClient) -> None:
 
     with mock.patch.object(authed_gclient, 'update_workouts') as mock_update_workouts, \
             mock.patch.object(authed_gclient, 'get_calendar') as mock_get_calendar, \
+            mock.patch.object(authed_gclient, 'list_workouts') as mock_list_workouts, \
             mock.patch.object(authed_gclient, 'update_events') as mock_update_events:
+        mock_list_workouts.return_value = iter([])
         mock_update_workouts.return_value = None
         mock_get_calendar.return_value = None, None, None
         mock_update_events.return_value = None
 
         command_event_import(args)
+        assert mock_list_workouts.call_count == 1
         assert mock_update_workouts.call_count == 1
         assert mock_get_calendar.call_count == 1
         assert mock_update_events.call_count == 1

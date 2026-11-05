@@ -21,7 +21,7 @@ import logging
 import os
 import sys
 import time
-from datetime import date
+from datetime import date, timedelta
 from getpass import getpass
 from typing import TYPE_CHECKING, Any
 
@@ -97,6 +97,12 @@ def safe_api_call(api_method, *args, **kwargs):
         return False, None, f"Unexpected error: {e}"
 
 
+def _import_window() -> tuple[date, date]:
+    """Dates the import commands can act on: yesterday up to two weeks ahead."""
+    today = date.today()
+    return today - timedelta(days=1), today + timedelta(days=14)
+
+
 def command_trainingplan_reset(args) -> None:  # pragma: no cover
     connection = _garmin_client()
     if connection:
@@ -104,7 +110,7 @@ def command_trainingplan_reset(args) -> None:  # pragma: no cover
 
 
 def command_trainingplan_import(args) -> None:
-    workouts, notes, _, plan = settings(args)
+    workouts, notes, _, plan = settings(args, window=_import_window())
 
     connection = _garmin_client()
     if connection:
@@ -124,13 +130,14 @@ def command_trainingplan_metrics(args) -> None:
 
 
 def command_event_import(args) -> None:
-    workouts, _, events, plan = settings(args)
+    workouts, _, events, plan = settings(args, window=_import_window())
 
     connection = _garmin_client()
     if connection:
         ue, _, _ = connection.get_calendar(date=date.today(), days=7)
-        connection.update_events(events=events)
-        connection.update_workouts(ue=ue, workouts=workouts, plan=plan)
+        library = list(connection.list_workouts())
+        connection.update_events(events=events, library=library)
+        connection.update_workouts(ue=ue, workouts=workouts, plan=plan, library=library)
 
 
 def command_find_events(args) -> None:  # pragma: no cover
@@ -224,6 +231,8 @@ def update_garmin(args) -> None:  # pragma: no cover
 
 
 MAX_LOGIN_ATTEMPTS = 3
+# sysexits EX_TEMPFAIL: Garmin rate limited the login; CI maps it to a warning instead of a failure.
+EXIT_RATE_LIMITED = 75
 
 
 def _garmin_client() -> GarminClient | None:
@@ -231,8 +240,6 @@ def _garmin_client() -> GarminClient | None:
 
     Tokens are stored in ``~/.garminconnect/garmin_tokens.json``
     and reused automatically on the next run.  DI OAuth tokens include
-# sysexits EX_TEMPFAIL: Garmin rate limited the login; CI maps it to a warning instead of a failure.
-EXIT_RATE_LIMITED = 75
     a refresh token so the session auto-renews without user interaction.
     """
     tokenstore_path = account.get_tokenstore()

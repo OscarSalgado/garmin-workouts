@@ -77,10 +77,12 @@ class GarminClient(GarminWorkout):
                 logger.info("Deleting workout '%s'", Workout.extract_workout_name(workout))
                 self.delete_workout(workout_id)
 
-    def update_workouts(self, ue, workouts: list[Workout], plan: str) -> None:
+    def update_workouts(self, ue, workouts: list[Workout], plan: str, library: list[dict] | None = None) -> None:
         workouts_by_name: dict[str, Workout] = {w.get_workout_name(): w for w in workouts}
 
-        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in self.list_workouts()}
+        if library is None:
+            library = list(self.list_workouts())
+        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in library}
         c: int = 0
 
         for wname in ue:
@@ -134,10 +136,12 @@ class GarminClient(GarminWorkout):
                         self.update_note(note_id=note_id, trainingplan=False, note=existing_note)
                         self.save_note(note=existing_note)
 
-    def update_events(self, events) -> None:
+    def update_events(self, events, library: list[dict] | None = None) -> None:
         c: int = 0
+        if library is None:
+            library = list(self.list_workouts())
         existing_events_by_name: dict = {Event.extract_event_name(w): w for w in self.list_events()}
-        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in self.list_workouts()}
+        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in library}
 
         for event in events:
             if event.date >= date.today():

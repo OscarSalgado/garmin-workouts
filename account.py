@@ -10,6 +10,7 @@ Environment variables (environment or ``.env``):
 """
 
 import logging
+from functools import cache
 from getpass import getpass
 from pathlib import Path
 from typing import Optional
@@ -80,8 +81,11 @@ def get_intervals_config() -> dict:
 
 
 # Athlete performance profile - loaded lazily via functions
+@cache
 def get_athlete_config() -> dict:
     """Load athlete performance configuration from environment.
+
+    The result is cached; call ``get_athlete_config.cache_clear()`` after changing the environment.
 
     Returns:
         dict: Athlete configuration with vV02, fmin, zones, FTP values
