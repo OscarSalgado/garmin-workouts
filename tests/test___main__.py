@@ -41,7 +41,7 @@ def test_trainingplan_import(mock_garmin_client, authed_gclient: GarminClient) -
          mock.patch.object(authed_gclient, 'get_calendar') as mock_get_calendar, \
          mock.patch.object(authed_gclient, 'update_notes') as mock_update_notes:
         mock_update_workouts.return_value = None
-        mock_get_calendar.return_value = None, None, None
+        mock_get_calendar.return_value = None, None
         mock_update_notes.return_value = None
 
         command_trainingplan_import(args)
@@ -61,7 +61,7 @@ def test_event_import(mock_garmin_client, authed_gclient: GarminClient) -> None:
             mock.patch.object(authed_gclient, 'update_events') as mock_update_events:
         mock_list_workouts.return_value = iter([])
         mock_update_workouts.return_value = None
-        mock_get_calendar.return_value = None, None, None
+        mock_get_calendar.return_value = None, None
         mock_update_events.return_value = None
 
         command_event_import(args)

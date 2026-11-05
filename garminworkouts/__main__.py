@@ -114,7 +114,7 @@ def command_trainingplan_import(args) -> None:
 
     connection = _garmin_client()
     if connection:
-        ue, _, ne = connection.get_calendar(date=date.today(), days=7)
+        ue, ne = connection.get_calendar(date=date.today(), days=7)
         connection.update_workouts(ue=ue, workouts=workouts, plan=plan)
         connection.update_notes(ne=ne, notes=notes, plan=plan)
 
@@ -134,7 +134,7 @@ def command_event_import(args) -> None:
 
     connection = _garmin_client()
     if connection:
-        ue, _, _ = connection.get_calendar(date=date.today(), days=7)
+        ue, _ = connection.get_calendar(date=date.today(), days=7)
         library = list(connection.list_workouts())
         connection.update_events(events=events, library=library)
         connection.update_workouts(ue=ue, workouts=workouts, plan=plan, library=library)

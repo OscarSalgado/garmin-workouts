@@ -461,7 +461,24 @@ def test_update_notes2(authed_gclient: GarminClient) -> None:
             patch.object(authed_gclient, 'save_note') as mock_save_note:
         authed_gclient.update_notes(ne, notes, plan)
         assert mock_update_note.call_count == 2
-        assert mock_save_note.call_count == 3
+        assert mock_save_note.call_count == 1
+
+
+def test_update_notes_sends_new_content_in_single_put(authed_gclient: GarminClient) -> None:
+    today = date.today()
+    ne = {'Note 1': {'id': 42, 'noteName': 'Note 1', 'content': 'old text'}}
+    notes = [Note(config={'date': {'day': today.day, 'month': today.month, 'year': today.year},
+                          'name': 'Note 1', 'content': 'new text'})]
+
+    with patch.object(authed_gclient, 'put') as mock_put, patch.object(authed_gclient, 'post') as mock_post:
+        authed_gclient.update_notes(ne, notes, 'Plan 1')
+
+    assert mock_put.call_count == 1
+    assert mock_put.call_args.args[0].endswith('/note/42')
+    body = mock_put.call_args.kwargs['json']
+    assert body['content'] == 'new text'
+    assert body['id'] == 42
+    mock_post.assert_not_called()
 
 
 def test_update_events_no_updates(authed_gclient: GarminClient) -> None:
