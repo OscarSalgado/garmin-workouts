@@ -18,3 +18,15 @@ def get_date(name, race, date_ini) -> tuple[date, int, int]:
                 day=date_ini.get('day', 1)), 0, 0
         else:
             return date.today(), 0, 0
+
+
+def get_stem_date(stem: str, race: date) -> date | None:
+    """Date a plan file with a conventional stem (``R3_2``, ``21_1``...) falls on, or ``None`` if the stem does not
+    follow the convention (such files cannot be placed without parsing them)."""
+    try:
+        parts = stem.replace('-', '_').lstrip('RDW').split('_')
+        if len(parts) > 2 or not all(p.lstrip('D').replace('a', '').replace('b', '').isdigit() for p in parts):
+            return None
+        return get_date(stem, race, None)[0]
+    except (ValueError, IndexError):
+        return None

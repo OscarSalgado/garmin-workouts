@@ -18,6 +18,7 @@ services:
       sfmax: ${sfmax}
       sflt: ${sflt}
       BOT_TOKEN: ${BOT_TOKEN}
+      BOT_ALLOWED_CHAT_IDS: ${BOT_ALLOWED_CHAT_IDS}
       VOLUME: ${VOLUME}
     volumes:
       - ${VOLUME}/events:/usr/src/app/events

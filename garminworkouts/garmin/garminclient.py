@@ -12,30 +12,40 @@ logger = logging.getLogger(__name__)
 
 
 class GarminClient(GarminWorkout):
-    def get_calendar(self, date, days=7) -> tuple[list[str], list[str], dict]:
-        year = str(date.year)
-        month = str(date.month - 1)
-        url: str = f"{GarminClient._CALENDAR_SERVICE_ENDPOINT}/year/{year}/month/{month}"
-        response_jsons: dict = self.get(url).json().get('calendarItems')
+    @staticmethod
+    def _calendar_months(start: date, end: date) -> list[tuple[int, int]]:
+        """(year, 0-based month) pairs for every month overlapping [start, end]."""
+        months: list[tuple[int, int]] = []
+        year, month = start.year, start.month
+        while (year, month) <= (end.year, end.month):
+            months.append((year, month - 1))
+            year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        return months
+
+    def get_calendar(self, date, days=7) -> tuple[list[str], dict]:
         updateable_elements: list[str] = []
-        checkable_elements: list[str] = []
         note_elements: dict = {}
         date_plus_days: datetime = date + timedelta(days=days)
+        window_start = (date.replace(day=1) - timedelta(days=1)).replace(day=1)
+        seen_ids: set = set()
 
-        for item in response_jsons:
-            item_date = datetime.strptime(item.get('date'), '%Y-%m-%d').date()
-            item_type: Any = item.get('itemType')
+        for year, month in self._calendar_months(window_start, date_plus_days):
+            url: str = f"{GarminClient._CALENDAR_SERVICE_ENDPOINT}/year/{year}/month/{month}"
+            for item in self.get(url).json().get('calendarItems') or []:
+                item_type: Any = item.get('itemType')
+                key = (item_type, item.get('id'))
+                if item.get('id') is not None:
+                    if key in seen_ids:
+                        continue
+                    seen_ids.add(key)
+                item_date = datetime.strptime(item.get('date'), '%Y-%m-%d').date()
 
-            if item_type == 'workout':
-                self.workout_update(date, updateable_elements, date_plus_days, item, item_date)
-            elif item_type == 'note':
-                self.note_update(date, note_elements, date_plus_days, item, item_date)
-            elif item_type == 'activity':
-                payload: dict = self.get_activity_workout(item.get('id'))
-                if 'workoutName' in payload:
-                    checkable_elements.append(payload.get('workoutName', str))
+                if item_type == 'workout':
+                    self.workout_update(date, updateable_elements, date_plus_days, item, item_date)
+                elif item_type == 'note':
+                    self.note_update(date, note_elements, date_plus_days, item, item_date)
 
-        return updateable_elements, checkable_elements, note_elements
+        return updateable_elements, note_elements
 
     def note_update(self, date, note_elements, date_plus_days, item, item_date) -> None:
         if item_date < date:
@@ -67,20 +77,24 @@ class GarminClient(GarminWorkout):
         for workout in workouts:
             workout_name: str = workout.get_workout_name()
             existing_workout: dict | None = existing_workouts_by_name.get(workout_name)
-            if existing_workout and plan in existing_workout.get('description'):
+            description: str | None = existing_workout.get('description') if existing_workout else None
+            if description and plan in description:
                 workout_id: str = Workout.extract_workout_id(existing_workout)
                 logger.info("Deleting workout '%s'", workout_name)
                 self.delete_workout(workout_id)
         for workout in self.list_workouts():
-            if args.trainingplan in Workout.extract_workout_description(workout):
+            description = Workout.extract_workout_description(workout)
+            if description and args.trainingplan in description:
                 workout_id: str = Workout.extract_workout_id(workout)
                 logger.info("Deleting workout '%s'", Workout.extract_workout_name(workout))
                 self.delete_workout(workout_id)
 
-    def update_workouts(self, ue, workouts: list[Workout], plan: str) -> None:
+    def update_workouts(self, ue, workouts: list[Workout], plan: str, library: list[dict] | None = None) -> None:
         workouts_by_name: dict[str, Workout] = {w.get_workout_name(): w for w in workouts}
 
-        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in self.list_workouts()}
+        if library is None:
+            library = list(self.list_workouts())
+        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in library}
         c: int = 0
 
         for wname in ue:
@@ -127,17 +141,18 @@ class GarminClient(GarminWorkout):
                 else:
                     logger.info("Updating note '%s'", note_name)
                     note_id: str | None = existing_note.get('id')
-                    if existing_note.get('trainingPlanId', None):
-                        self.update_note(note_id=note_id, trainingplan=True, note=existing_note)
-                        self.save_note(note=existing_note)
-                    else:
-                        self.update_note(note_id=note_id, trainingplan=False, note=existing_note)
-                        self.save_note(note=existing_note)
+                    payload = note.create_note(id=note_id, date=day_d.isoformat())
+                    if existing_note.get('trainingPlanId'):
+                        payload['trainingPlanId'] = existing_note['trainingPlanId']
+                    self.update_note(note_id=note_id, trainingplan=bool(existing_note.get('trainingPlanId')),
+                                     note=payload)
 
-    def update_events(self, events) -> None:
+    def update_events(self, events, library: list[dict] | None = None) -> None:
         c: int = 0
+        if library is None:
+            library = list(self.list_workouts())
         existing_events_by_name: dict = {Event.extract_event_name(w): w for w in self.list_events()}
-        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in self.list_workouts()}
+        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in library}
 
         for event in events:
             if event.date >= date.today():
