@@ -105,6 +105,16 @@ def get_athlete_config() -> dict:
     }
 
 
+def parse_chat_ids(raw) -> set[int]:
+    """Parse a comma-separated list of integer chat ids; blank entries are ignored."""
+    return {int(part) for part in str(raw or '').split(',') if part.strip()}
+
+
+def get_bot_allowed_chat_ids() -> set[int]:
+    """Chat ids allowed to operate the Telegram bot (``BOT_ALLOWED_CHAT_IDS``)."""
+    return parse_chat_ids(config('BOT_ALLOWED_CHAT_IDS', default=''))
+
+
 # Convenience exports for common config values (lazy-loaded)
 def get_vV02():
     """Get critical velocity (vVO2) pace."""

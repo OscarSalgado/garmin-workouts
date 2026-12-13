@@ -31,6 +31,11 @@ def planning(monkeypatch):
     return plans
 
 
+@pytest.fixture(autouse=True)
+def allowed(monkeypatch):
+    monkeypatch.setattr(bot, 'allowed_chat_ids', lambda: {1})
+
+
 @pytest.fixture
 def spawn(monkeypatch):
     """Patch create_subprocess_exec; returns the list of recorded argv and a queue of fake procs."""
@@ -44,13 +49,13 @@ def spawn(monkeypatch):
     return SimpleNamespace(calls=calls, procs=procs)
 
 
-def make_query(data):
+def make_query(data, chat_id=1):
     query = MagicMock()
     query.data = data
     query.answer = AsyncMock()
     query.edit_message_text = AsyncMock()
     query.message.reply_text = AsyncMock()
-    return SimpleNamespace(callback_query=query), query
+    return SimpleNamespace(callback_query=query, effective_chat=SimpleNamespace(id=chat_id)), query
 
 
 def test_plan_button_runs_trainingplan_import(planning, spawn):
@@ -137,7 +142,8 @@ def test_daily_job_continues_after_failed_plan(monkeypatch, planning):
         return 'ok'
 
     monkeypatch.setattr(bot, 'run_cli', fake_run_cli)
-    ctx = SimpleNamespace(job=SimpleNamespace(chat_id=7), bot=MagicMock(send_message=AsyncMock()))
+    monkeypatch.setattr(bot, 'allowed_chat_ids', lambda: {7})
+    ctx = SimpleNamespace(bot=MagicMock(send_message=AsyncMock()))
     asyncio.run(bot.recurrent(ctx))
     assert runs == [['trainingplan-import', 'PlanA'], ['trainingplan-import', 'PlanB'],
                     ['event-import', 'Races']]
@@ -153,6 +159,52 @@ def test_daily_job_survives_exception(monkeypatch, planning):
         return 'ok'
 
     monkeypatch.setattr(bot, 'run_cli', fake_run_cli)
-    ctx = SimpleNamespace(job=SimpleNamespace(chat_id=7), bot=MagicMock(send_message=AsyncMock()))
+    monkeypatch.setattr(bot, 'allowed_chat_ids', lambda: {7})
+    ctx = SimpleNamespace(bot=MagicMock(send_message=AsyncMock()))
     asyncio.run(bot.recurrent(ctx))
     assert len(runs) == 3
+
+
+def test_parse_chat_ids():
+    import account
+    assert account.parse_chat_ids("1, -100200") == {1, -100200}
+    assert account.parse_chat_ids("") == set()
+    assert account.parse_chat_ids(None) == set()
+
+
+def test_main_exits_without_allowlist(monkeypatch):
+    monkeypatch.setattr(bot, 'allowed_chat_ids', lambda: set())
+    monkeypatch.setattr(bot.account, 'get_athlete_config', lambda: {'BOT_TOKEN': 'x'})
+    builder = MagicMock()
+    monkeypatch.setattr(bot.Application, 'builder', builder)
+    with pytest.raises(SystemExit) as exc:
+        bot.main()
+    assert exc.value.code == 1
+    builder.assert_not_called()
+
+
+def test_foreign_message_is_silent_and_logged(caplog):
+    update = SimpleNamespace(effective_chat=SimpleNamespace(id=999), message=MagicMock(reply_text=AsyncMock()))
+    with caplog.at_level('WARNING'):
+        asyncio.run(bot.reject_foreign(update, MagicMock()))
+    update.message.reply_text.assert_not_called()
+    assert '999' in caplog.text
+
+
+def test_foreign_callback_runs_nothing(planning, spawn, caplog):
+    update, query = make_query('Zones', chat_id=999)
+    with caplog.at_level('WARNING'):
+        asyncio.run(bot.button(update, MagicMock()))
+    assert spawn.calls == []
+    query.message.reply_text.assert_not_called()
+    assert '999' in caplog.text
+
+
+def test_daily_job_sends_to_every_allowed_chat(monkeypatch, planning):
+    async def fake_run_cli(args):
+        return 'ok'
+    monkeypatch.setattr(bot, 'run_cli', fake_run_cli)
+    monkeypatch.setattr(bot, 'allowed_chat_ids', lambda: {1, 2})
+    send = AsyncMock()
+    asyncio.run(bot.recurrent(SimpleNamespace(bot=MagicMock(send_message=send))))
+    assert {c.args[0] for c in send.await_args_list} == {1, 2}

@@ -113,6 +113,7 @@ sflt=160           # Swimming lactate threshold (bpm)
 
 # Optional — Telegram bot
 BOT_TOKEN=your_telegram_bot_token
+BOT_ALLOWED_CHAT_IDS=123456789     # required: comma-separated chat ids
 
 # Optional — Intervals.icu
 intervals_api_key=your_api_key
@@ -209,6 +210,11 @@ python bot.py
 ```
 
 Or via Docker (see [Deployment with Docker](#deployment-with-docker)).
+
+The bot only serves the chats listed in `BOT_ALLOWED_CHAT_IDS` (comma-separated integers) and refuses to start
+when it is empty. Other chats are ignored and their chat id is logged at `WARNING`. To discover your chat id,
+start the bot with any placeholder id, message it, and read the rejected id from the log; then set it and
+restart. The daily update is sent to every allowed chat.
 
 Once running, the bot presents an inline keyboard. Available actions map directly to the CLI commands:
 
@@ -387,6 +393,7 @@ rfmax=... rflt=... rFTP=...
 cfmax=... cflt=... cFTP=...
 sfmax=... sflt=...
 BOT_TOKEN=...
+BOT_ALLOWED_CHAT_IDS=...
 VOLUME=/path/to/your/data          # Directory containing events/ and garminconnect/
 ```
 

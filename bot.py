@@ -17,7 +17,8 @@ import account
 
 from telegram import __version__ as TG_VER
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler,
+                          filters)
 
 from garminworkouts.config import configreader
 try:
@@ -77,6 +78,25 @@ def resolve_option(option: str) -> list[str] | None:
     return None
 
 
+def allowed_chat_ids() -> set[int]:
+    return account.get_bot_allowed_chat_ids()
+
+
+def is_allowed(update: Update) -> bool:
+    """True if the update comes from an allowlisted chat; logs the rejected chat id otherwise."""
+    chat = update.effective_chat
+    chat_id = chat.id if chat is not None else None
+    if chat_id is not None and chat_id in allowed_chat_ids():
+        return True
+    logger.warning("Rejected update from unauthorised chat id: %s", chat_id)
+    return False
+
+
+async def reject_foreign(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Catch-all for messages from chats outside the allowlist: log and stay silent."""
+    is_allowed(update)
+
+
 def is_busy() -> bool:
     return _cli_lock.locked()
 
@@ -129,6 +149,9 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     # CallbackQueries need to be answered, even if no notification to the user is needed
     # See https://core.telegram.org/bots/api#callbackquery
     assert query is not None
+    if not is_allowed(update):
+        await query.answer("Not authorised.")
+        return
     await query.answer()
 
     option = str(query.data)
@@ -157,31 +180,36 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text("Use /start to use this bot.")
 
 
-async def _run_and_report(context: ContextTypes.DEFAULT_TYPE, chat_id, label: str, args: list[str]) -> None:
-    await context.bot.send_message(chat_id, text='Updating ' + label)
+async def _broadcast(context: ContextTypes.DEFAULT_TYPE, chat_ids, text: str) -> None:
+    for chat_id in chat_ids:
+        try:
+            await context.bot.send_message(chat_id, text=text)
+        except Exception:  # one unreachable chat must not stop the others
+            logger.exception("Could not send message to chat %s", chat_id)
+
+
+async def _run_and_report(context: ContextTypes.DEFAULT_TYPE, chat_ids, label: str, args: list[str]) -> None:
+    await _broadcast(context, chat_ids, 'Updating ' + label)
     try:
         output = await run_cli(args)
     except Exception as exc:  # keep the daily loop alive whatever happens to one plan
         logger.exception("Update of %s failed", label)
         output = f"Update of {label} failed: {exc}"
-    await context.bot.send_message(chat_id, text=output)
+    await _broadcast(context, chat_ids, output)
 
 
 async def recurrent(context: ContextTypes.DEFAULT_TYPE) -> None:
-    job = getattr(context, 'job', None)
-    chat_id = getattr(job, 'chat_id', None)
-    if chat_id is None:
-        chat_id = next(iter(context.application._chat_ids_to_be_updated_in_persistence))
-    await context.bot.send_message(chat_id, text='Daily trainingplan update')
+    chat_ids = sorted(allowed_chat_ids())
+    await _broadcast(context, chat_ids, 'Daily trainingplan update')
     planning = read_planning()
 
     # Process all plans except 'Races', then 'Races' at the end
     for plan in planning:
         if plan != 'Races':
-            await _run_and_report(context, chat_id, plan, plan_args(plan))
+            await _run_and_report(context, chat_ids, plan, plan_args(plan))
 
     if 'Races' in planning:
-        await _run_and_report(context, chat_id, 'Races', plan_args('Races'))
+        await _run_and_report(context, chat_ids, 'Races', plan_args('Races'))
 
 
 def remove_job_if_exists(name: str, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -241,13 +269,19 @@ def main() -> None:
     if not bot_token:
         logging.error("BOT_TOKEN is not configured. Set BOT_TOKEN environment variable.")
         return
+    chat_ids = allowed_chat_ids()
+    if not chat_ids:
+        logging.error("BOT_ALLOWED_CHAT_IDS is not configured. Set it to a comma-separated list of chat ids.")
+        sys.exit(1)
     application = Application.builder().token(bot_token).build()
 
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(CallbackQueryHandler(button))
-    application.add_handler(CommandHandler("help", help_command))
-    application.add_handler(CommandHandler("set", set_timer))
-    application.add_handler(CommandHandler("unset", unset))
+    allowed = filters.Chat(chat_id=chat_ids)
+    application.add_handler(CommandHandler("start", start, filters=allowed))
+    application.add_handler(CallbackQueryHandler(button))  # checks the allowlist itself
+    application.add_handler(CommandHandler("help", help_command, filters=allowed))
+    application.add_handler(CommandHandler("set", set_timer, filters=allowed))
+    application.add_handler(CommandHandler("unset", unset, filters=allowed))
+    application.add_handler(MessageHandler(~allowed, reject_foreign))
 
     if application.job_queue is not None:
         schedule_daily(application.job_queue)
