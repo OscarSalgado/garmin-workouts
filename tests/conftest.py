@@ -56,6 +56,20 @@ def _is_local(host) -> bool:
 
 
 @pytest.fixture(autouse=True)
+def clear_athlete_config_cache():
+    """`account.get_athlete_config()` is cached; tests that patch the environment need a fresh read."""
+    import account
+
+    def clear() -> None:
+        # Some tests replace `get_athlete_config` with a plain function/mock.
+        getattr(account.get_athlete_config, 'cache_clear', lambda: None)()
+
+    clear()
+    yield
+    clear()
+
+
+@pytest.fixture(autouse=True)
 def block_external_sockets(request, monkeypatch):
     """Fail any test that opens a connection to a non-local host (localhost stays open for pytest-httpserver)."""
     if request.config._live_run or request.node.get_closest_marker("live"):

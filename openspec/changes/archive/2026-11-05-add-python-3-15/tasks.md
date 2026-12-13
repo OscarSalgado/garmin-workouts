@@ -9,7 +9,7 @@
 
 ## 2. Docker
 
-- [ ] 2.1 Set `ENV PYYAML_FORCE_LIBYAML=0` in the `Dockerfile` before the `pip install`. Verify:
+- [x] 2.1 Set `ENV PYYAML_FORCE_LIBYAML=0` in the `Dockerfile` before the `pip install`. Verify:
   `docker build` succeeds for linux/amd64 and linux/arm64.
 - [ ] 2.2 Check whether `gcc` is still required by any dependency; remove it from the `apt-get` line only if the
   build succeeds without it on both platforms.

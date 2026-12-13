@@ -60,3 +60,16 @@ def create_test_list():
 def test_get_date(name, ini, tuple):
     date, week, day = tuple
     assert get_date(name, race, ini) == (date, week, day)
+
+
+@pytest.mark.parametrize('stem, expected', [
+    ('R3_2', race - timedelta(weeks=-3 + 1) + timedelta(days=2)),
+    ('21_1', race - timedelta(weeks=21 + 1) + timedelta(days=1)),
+    ('Behobia2024', None),
+    ('RockandRoll', None),
+    ('Meso1', None),
+    ('10kBilbao', None),
+])
+def test_get_stem_date(stem, expected):
+    from garminworkouts.models.date import get_stem_date
+    assert get_stem_date(stem, race) == expected
