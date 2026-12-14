@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- builder: compiles wheels (gcc available here only) ----
-FROM python:3.15.2-slim-bookworm AS builder
+FROM python:3.15.3-slim-bookworm AS builder
 
 WORKDIR /usr/src/app
 
@@ -17,7 +17,7 @@ COPY garminworkouts ./garminworkouts
 RUN pip wheel --no-cache-dir . -w /wheels
 
 # ---- runtime: no compiler, non-root ----
-FROM python:3.15.2-slim-bookworm
+FROM python:3.15.3-slim-bookworm
 
 WORKDIR /usr/src/app
 
