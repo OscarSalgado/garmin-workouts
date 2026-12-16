@@ -314,6 +314,7 @@ ACTIVITY_TYPES: dict[str, int] = {
     'cross_country_indoor_skiing': 263,
     'canicross': 264,
     'skijoring': 265,
+    'track_me': 272,
     }
 
 EVENT_TYPES: dict[str, int] = {
