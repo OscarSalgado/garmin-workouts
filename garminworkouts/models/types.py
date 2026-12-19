@@ -106,6 +106,7 @@ TARGET_TYPES: dict[str, int] = {
     'peak.velocity.min': 25,
     'peak.velocity.loss': 26,
     'custom.peak.velocity': 27,
+    'reps': 28,
     }
 
 EQUIPMENT_TYPES: dict[str, int] = {
