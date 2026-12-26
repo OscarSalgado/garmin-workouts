@@ -490,6 +490,28 @@ class TestWorkout(unittest.TestCase):
         self.assertEqual(description, expected_description)
 
 
+class TestStepAggregation(unittest.TestCase):
+    """Adjacent equal steps must be preserved; only equal groups (lists) become repeats."""
+
+    def _steps(self, steps_config) -> list:
+        workout = Workout.__new__(Workout)
+        with patch.object(Workout, '_interval_step',
+                          side_effect=lambda cfg, child_id, order: {'type': 'step', 'order': order, 'cfg': cfg}):
+            return workout._steps(steps_config)
+
+    def test_adjacent_equal_steps_are_preserved(self) -> None:
+        interval = {'power': 50, 'duration': '1:00'}
+        steps = self._steps([interval, dict(interval), {'power': 60, 'duration': '2:00'}, interval, interval])
+        self.assertEqual([s['order'] for s in steps], [1, 2, 3, 4, 5])
+        self.assertTrue(all(s['type'] == 'step' for s in steps))
+
+    def test_adjacent_equal_groups_become_repeat(self) -> None:
+        group = [{'power': 70, 'duration': '1:00'}, {'power': 80, 'duration': '2:00'}]
+        steps = self._steps([{'power': 50, 'duration': '1:00'}, group, group, {'power': 50, 'duration': '1:00'}])
+        self.assertEqual(len(steps), 3)
+        self.assertEqual(steps[1]['numberOfIterations'], 2)
+
+
 class TestZones(unittest.TestCase):
     def setUp(self) -> None:
         self.a = get_athlete_values()
