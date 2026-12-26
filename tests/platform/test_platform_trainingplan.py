@@ -28,7 +28,7 @@ def test_trainingplan_reset_existing_workout(authed_gclient: GarminClient) -> No
             }]
         with patch.object(authed_gclient, 'delete_workout') as mock_delete_workout:
             authed_gclient.trainingplan_reset(args)
-            assert mock_list_workouts.call_count == 2
+            assert mock_list_workouts.call_count == 1
             assert mock_delete_workout.call_count == 1
 
 
@@ -52,8 +52,27 @@ def test_trainingplan_reset_existing_workout_tp(authed_gclient: GarminClient) ->
         }]
         with patch.object(authed_gclient, 'delete_workout') as mock_delete_workout:
             authed_gclient.trainingplan_reset(args)
-            assert mock_list_workouts.call_count == 2
+            assert mock_list_workouts.call_count == 1
             assert mock_delete_workout.call_count == 1
+
+
+def test_trainingplan_reset_fetches_library_once_and_deletes_each_workout_once(authed_gclient: GarminClient) -> None:
+    args = argparse.Namespace(trainingplan='PLAN')
+    plan_workout = mock.Mock()
+    plan_workout.get_workout_name.return_value = 'W1'
+    library = [
+        {"workoutId": 7, "workoutName": "W1", "description": "Plan: PLAN."},  # matched by both passes
+        {"workoutId": 8, "workoutName": "Other", "description": "Plan: PLAN."},  # second pass only
+        {"workoutId": 9, "workoutName": "Unrelated", "description": "Something else"},
+    ]
+
+    with patch('garminworkouts.garmin.garminclient.settings', return_value=([plan_workout], [], [], 'PLAN')), \
+            patch.object(authed_gclient, 'list_workouts', return_value=iter(library)) as mock_list_workouts, \
+            patch.object(authed_gclient, 'delete_workout') as mock_delete_workout:
+        authed_gclient.trainingplan_reset(args)
+
+    assert mock_list_workouts.call_count == 1
+    assert [c.args[0] for c in mock_delete_workout.call_args_list] == [7, 8]
 
 
 @mock.patch('garminworkouts.garmin.garmintrainingplan.GarminTrainingplan.delete')
