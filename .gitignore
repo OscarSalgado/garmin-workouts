@@ -25,6 +25,8 @@ autonomy/state/cursor.json
 
 # Hermes/OpenSpec generated skills
 .hermes/
+.agents/
+.claude/skills/openspec*/
 
 # Audit artifacts
 technical_audit_*.json

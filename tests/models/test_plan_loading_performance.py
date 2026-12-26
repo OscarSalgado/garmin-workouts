@@ -61,3 +61,33 @@ def test_include_loader_uses_libyaml_when_available():
         assert issubclass(IncludeLoader, yaml.CSafeLoader)
     else:
         assert issubclass(IncludeLoader, yaml.SafeLoader)
+
+
+def test_memoised_load_matches_uncached_load():
+    from unittest.mock import patch
+
+    import garminworkouts.models.pace as pace_module
+    import garminworkouts.models.time as time_module
+    import garminworkouts.models.workout as workout_module
+
+    planning = {'p': {'workouts': [PLAN], 'year': 2026, 'month': 12, 'day': 20}}
+
+    def load():
+        workouts, _, _, _ = settings(argparse.Namespace(trainingplan='p'), planning)
+        return [w.create_workout() for w in workouts]
+
+    # Originals must be captured before patching: the module attributes are replaced inside the ``with``.
+    raw_parse = time_module.parse_seconds.__wrapped__
+    raw_zones = workout_module._hr_zone_values.__wrapped__
+
+    time_module.parse_seconds.cache_clear()
+    workout_module._hr_zone_values.cache_clear()
+    cached = load()
+    with patch.object(time_module, 'parse_seconds', raw_parse), \
+            patch.object(pace_module, 'parse_seconds', raw_parse), \
+            patch.object(workout_module, '_hr_zone_values', raw_zones):
+        uncached = load()
+
+    assert cached and len(cached) == len(uncached)
+    assert time_module.parse_seconds.cache_info().hits > 0
+    assert cached == uncached
