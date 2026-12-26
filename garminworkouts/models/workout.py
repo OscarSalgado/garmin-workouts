@@ -2,6 +2,7 @@ import json
 import logging
 import math
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from garminworkouts.models.date import get_date
@@ -63,6 +64,18 @@ from garminworkouts.utils.math import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=256)
+def _hr_zone_values(fmin: float, fmax: float, flt: float) -> tuple[tuple[float, ...], tuple[int, ...]]:
+    """HR zone boundaries (as fractions of reserve and in bpm) for the given thresholds.
+
+    Memoised on the numeric inputs, so it cannot go stale when a workout's thresholds change.
+    """
+    denominator = fmax - fmin
+    flt_target = 0.0 if denominator == 0 else (flt - fmin) / denominator
+    zones = (0.46, 0.6, 0.7, 0.8, flt_target, 1.0, 1.1)
+    return zones, tuple(int(fmin + zone * (fmax - fmin)) for zone in zones)
 
 
 class Workout:
@@ -468,14 +481,14 @@ class Workout:
             return get_target_type(self.target[target][_TYPE])
 
     def hr_zones(self) -> tuple[list[float], list[int], list[dict]]:
-        zones: list[float] = [0.46, 0.6, 0.7, 0.8, self.convert_HR_to_targetHR(self.get_flt()), 1.0, 1.1]
-        hr_zones: list[int] = [self.convert_targetHR_to_HR(zone) for zone in zones]
+        fmax = self.get_fmax()
+        zones, hr_zones = _hr_zone_values(self.fmin, fmax, self.get_flt())
 
         data: list[dict] = [{
             "changeState": "CHANGED",
             "trainingMethod": "HR_RESERVE",
             "lactateThresholdHeartRateUsed": hr_zones[4],
-            "maxHeartRateUsed": self.get_fmax(),
+            "maxHeartRateUsed": fmax,
             "restingHrAutoUpdateUsed": False,
             "sport": "DEFAULT",
             "zone1Floor": hr_zones[0],
@@ -484,7 +497,8 @@ class Workout:
             "zone4Floor": hr_zones[3],
             "zone5Floor": hr_zones[4]}]
 
-        return zones, hr_zones, data
+        # Fresh lists on every call: the cached core is immutable, callers may mutate what they get.
+        return list(zones), list(hr_zones), data
 
     def get_fmax(self) -> float:
         if self.sport_type == 'running':

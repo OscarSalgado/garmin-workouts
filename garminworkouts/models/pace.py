@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from garminworkouts.models.time import Time
+from garminworkouts.models.time import Time, parse_seconds
 
 
 @dataclass(frozen=True)
@@ -8,7 +8,7 @@ class Pace:
     pace: str
 
     def to_seconds(self) -> int:
-        t: int = Time(self.pace).to_seconds()
+        t: int = parse_seconds(self.pace)
         return max(20, t)
 
     def to_speed(self) -> float:

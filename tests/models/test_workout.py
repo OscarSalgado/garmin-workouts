@@ -1018,3 +1018,58 @@ class TestGetTargetValue(unittest.TestCase):
         expected_value = 0.0
         result = self.workout._get_target_value(target, key)
         self.assertEqual(result, expected_value)
+
+
+def _bare_workout(rfmax: int, rflt: int, fmin: int, vvo2: str = '4:00') -> Workout:
+    a = get_athlete_values()
+    return Workout(
+        config=[], target=[], vVO2=Pace(vvo2), fmin=fmin, rfmax=rfmax, rflt=rflt,
+        sfmax=a['sfmax'], sflt=a['sflt'], cfmax=a['cfmax'], cflt=a['cflt'],
+        rFTP=a['rFTP'], cFTP=a['cFTP'], plan='', race=date.today())
+
+
+def _reference_zones(fmin: int, fmax: int, flt: int) -> tuple[list[float], list[int]]:
+    """The uncached formula, written out independently of the implementation."""
+    denominator = fmax - fmin
+    target = 0.0 if denominator == 0 else (flt - fmin) / denominator
+    zones = [0.46, 0.6, 0.7, 0.8, target, 1.0, 1.1]
+    return zones, [int(fmin + z * (fmax - fmin)) for z in zones]
+
+
+class TestHrZonesMemoisation(unittest.TestCase):
+    def test_matches_uncached_formula(self) -> None:
+        for fmin, fmax, flt in [(50, 190, 170), (45, 200, 175), (60, 60, 60), (55, 185, 160)]:
+            zones, hr_zones, data = _bare_workout(fmax, flt, fmin).hr_zones()
+            expected_zones, expected_hr = _reference_zones(fmin, fmax, flt)
+            self.assertEqual(zones, expected_zones)
+            self.assertEqual(hr_zones, expected_hr)
+            self.assertEqual(data[0]["maxHeartRateUsed"], fmax)
+            self.assertEqual(data[0]["lactateThresholdHeartRateUsed"], expected_hr[4])
+
+    def test_different_thresholds_get_their_own_zones(self) -> None:
+        first = _bare_workout(190, 170, 50)
+        second = _bare_workout(200, 180, 45)
+        first.hr_zones()
+        self.assertEqual(second.hr_zones()[1], _reference_zones(45, 200, 180)[1])
+        self.assertEqual(first.hr_zones()[1], _reference_zones(50, 190, 170)[1])
+
+    def test_attribute_change_is_picked_up(self) -> None:
+        workout = _bare_workout(190, 170, 50)
+        workout.hr_zones()
+        workout.rfmax = 200
+        self.assertEqual(workout.hr_zones()[1], _reference_zones(50, 200, 170)[1])
+
+    def test_caller_mutation_does_not_leak(self) -> None:
+        workout = _bare_workout(190, 170, 50)
+        zones, hr_zones, data = workout.hr_zones()
+        zones[0] = -1.0
+        hr_zones[0] = -1
+        data[0]["zone1Floor"] = -1
+        again_zones, again_hr, again_data = workout.hr_zones()  # same instance, after the caller mutated
+        other_zones, other_hr, other_data = _bare_workout(190, 170, 50).hr_zones()  # another workout, same key
+        expected_zones, expected_hr = _reference_zones(50, 190, 170)
+        self.assertEqual(again_zones, expected_zones)
+        self.assertEqual(again_hr, expected_hr)
+        self.assertEqual(again_data[0]["zone1Floor"], expected_hr[0])
+        self.assertEqual((other_zones, other_hr), (expected_zones, expected_hr))
+        self.assertEqual(other_data[0]["zone1Floor"], expected_hr[0])

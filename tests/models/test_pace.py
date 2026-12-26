@@ -53,3 +53,16 @@ class TestPace(unittest.TestCase):
     def test_to_pace_with_vVO2_and_diff(self) -> None:
         pace = Pace('5:30')
         self.assertEqual(pace.to_pace('3:00', 500), 1.2048192771084336)
+
+
+class TestPaceCache(unittest.TestCase):
+
+    def test_pace_floor_and_repeat(self) -> None:
+        self.assertEqual(Pace('0:05').to_seconds(), 20)
+        self.assertEqual(Pace('0:05').to_seconds(), 20)
+        self.assertEqual(Pace('4:00').to_seconds(), 240)
+
+    def test_invalid_pace_raises_every_time(self) -> None:
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                Pace('4:75').to_seconds()
