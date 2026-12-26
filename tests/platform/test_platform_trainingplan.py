@@ -75,6 +75,42 @@ def test_trainingplan_reset_fetches_library_once_and_deletes_each_workout_once(a
     assert [c.args[0] for c in mock_delete_workout.call_args_list] == [7, 8]
 
 
+def test_trainingplan_reset_deletes_a_workout_once_when_several_plan_files_share_its_name(
+        authed_gclient: GarminClient) -> None:
+    args = argparse.Namespace(trainingplan='PLAN')
+    stubs = []
+    for _ in range(3):
+        stub = mock.Mock()
+        stub.get_workout_name.return_value = 'W1'
+        stubs.append(stub)
+    library = [{"workoutId": 7, "workoutName": "W1", "description": "Plan: PLAN."}]
+
+    with patch('garminworkouts.garmin.garminclient.settings', return_value=(stubs, [], [], 'PLAN')), \
+            patch.object(authed_gclient, 'list_workouts', return_value=iter(library)), \
+            patch.object(authed_gclient, 'delete_workout') as mock_delete_workout:
+        authed_gclient.trainingplan_reset(args)
+
+    assert [c.args[0] for c in mock_delete_workout.call_args_list] == [7]
+
+
+def test_trainingplan_reset_library_with_repeated_names_deletes_resolved_workout_once(
+        authed_gclient: GarminClient) -> None:
+    args = argparse.Namespace(trainingplan='PLAN')
+    stub = mock.Mock()
+    stub.get_workout_name.return_value = 'W1'
+    library = [
+        {"workoutId": 1, "workoutName": "W1", "description": "Other"},  # shadowed: the name resolves to the last one
+        {"workoutId": 2, "workoutName": "W1", "description": "Plan: PLAN."},
+    ]
+
+    with patch('garminworkouts.garmin.garminclient.settings', return_value=([stub, stub], [], [], 'PLAN')), \
+            patch.object(authed_gclient, 'list_workouts', return_value=iter(library)), \
+            patch.object(authed_gclient, 'delete_workout') as mock_delete_workout:
+        authed_gclient.trainingplan_reset(args)
+
+    assert [c.args[0] for c in mock_delete_workout.call_args_list] == [2]
+
+
 @mock.patch('garminworkouts.garmin.garmintrainingplan.GarminTrainingplan.delete')
 def test_delete_training_plan_workout(mock_delete, authed_gclient: GarminClient) -> None:
     # Mock the delete method

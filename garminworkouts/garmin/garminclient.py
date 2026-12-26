@@ -82,6 +82,8 @@ class GarminClient(GarminWorkout):
             description: str | None = existing_workout.get('description') if existing_workout else None
             if description and plan in description:
                 workout_id: str = Workout.extract_workout_id(existing_workout)
+                if workout_id is not None and workout_id in deleted_ids:
+                    continue  # several plan files can resolve to the same library workout
                 logger.info("Deleting workout '%s'", workout_name)
                 self.delete_workout(workout_id)
                 deleted_ids.add(workout_id)
