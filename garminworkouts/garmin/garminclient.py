@@ -73,19 +73,26 @@ class GarminClient(GarminWorkout):
 
     def trainingplan_reset(self, args) -> None:
         workouts, _, _, plan = settings(args)
-        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in self.list_workouts()}
+        library: list[dict] = list(self.list_workouts())  # one pagination of the whole library for both passes
+        existing_workouts_by_name: dict = {Workout.extract_workout_name(w): w for w in library}
+        deleted_ids: set = set()
         for workout in workouts:
             workout_name: str = workout.get_workout_name()
             existing_workout: dict | None = existing_workouts_by_name.get(workout_name)
             description: str | None = existing_workout.get('description') if existing_workout else None
             if description and plan in description:
                 workout_id: str = Workout.extract_workout_id(existing_workout)
+                if workout_id is not None and workout_id in deleted_ids:
+                    continue  # several plan files can resolve to the same library workout
                 logger.info("Deleting workout '%s'", workout_name)
                 self.delete_workout(workout_id)
-        for workout in self.list_workouts():
+                deleted_ids.add(workout_id)
+        for workout in library:
+            workout_id = Workout.extract_workout_id(workout)
+            if workout_id is not None and workout_id in deleted_ids:
+                continue  # the second pass used to re-list the library, where this workout no longer existed
             description = Workout.extract_workout_description(workout)
             if description and args.trainingplan in description:
-                workout_id: str = Workout.extract_workout_id(workout)
                 logger.info("Deleting workout '%s'", Workout.extract_workout_name(workout))
                 self.delete_workout(workout_id)
 
